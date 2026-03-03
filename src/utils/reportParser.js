@@ -64,37 +64,54 @@ export function parsePepcoReport(text) {
 function extractTips(text) {
   const tips = []
 
-  // Patterns: tip title + savings amount
+  // Known tip patterns with explicit human-readable titles
   const tipPatterns = [
     {
-      titlePattern: /Keep warm with extra blankets or comforters/i,
+      pattern: /Keep warm with extra blankets or comforters/i,
+      title: 'Keep warm with extra blankets or comforters',
       description: 'Lowering your thermostat by 7-10°F at night can reduce your heating bills by up to 10%.',
       category: 'heating',
     },
     {
-      titlePattern: /Reduce your water heater.s temperature/i,
+      pattern: /Reduce your water heater.s temperature/i,
+      title: "Reduce your water heater's temperature",
       description: 'You can save up to 18% of energy spent on water heating by keeping it at 120°F.',
       category: 'water_heating',
     },
     {
-      titlePattern: /Set your refrigerator.s temperature to 38.F/i,
+      pattern: /Set your refrigerator.s temperature to 38/i,
+      title: "Set your refrigerator's temperature to 38°F",
       description: 'Keeping your fridge at 38°F minimizes its running cost.',
       category: 'appliances',
     },
+    {
+      pattern: /install.*LED|switch.*LED|LED.*bulb/i,
+      title: 'Switch to LED lighting',
+      description: 'LED bulbs use up to 75% less energy and last 25× longer than incandescent bulbs.',
+      category: 'lighting',
+    },
+    {
+      pattern: /smart thermostat|programmable thermostat/i,
+      title: 'Install a smart thermostat',
+      description: 'A smart thermostat can automatically adjust temperatures and save up to 10% on heating and cooling.',
+      category: 'heating',
+    },
+    {
+      pattern: /seal.*air leak|weatherstrip|caulk/i,
+      title: 'Seal air leaks and add weatherstripping',
+      description: 'Sealing drafts around windows and doors can cut heating and cooling costs significantly.',
+      category: 'heating',
+    },
   ]
 
-  // Generic tip extraction from text lines containing "Save up to $"
+  // Generic savings line extraction
   const savingsMatches = [...text.matchAll(/Save up to \$(\d+) per year/gi)]
 
   tipPatterns.forEach((pattern, i) => {
-    if (pattern.titlePattern.test(text)) {
+    if (pattern.pattern.test(text)) {
       const savings = savingsMatches[i] ? parseInt(savingsMatches[i][1]) : null
       tips.push({
-        title: pattern.titlePattern.source
-          .replace(/\\./g, '')
-          .replace(/\//gi, '')
-          .replace(/i$/, '')
-          .trim(),
+        title: pattern.title,
         description: pattern.description,
         category: pattern.category,
         savingsPerYear: savings,

@@ -1,31 +1,65 @@
 import { useMemo } from 'react'
-import { Zap, Droplets, TrendingUp, TrendingDown, AlertCircle, CheckCircle, ArrowRight, Upload, PenLine } from 'lucide-react'
 import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
+  Zap, Droplets, TrendingUp, TrendingDown,
+  AlertCircle, CheckCircle, ArrowRight, Upload, PenLine, AlertTriangle,
+} from 'lucide-react'
+import {
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
+  ReferenceLine,
 } from 'recharts'
 import {
   getReports, getRecentEnergyLogs, getRecentWaterLogs,
-  getTotalForMonth, getGoals
+  getTotalForMonth, getGoals,
 } from '../utils/storage'
 import { format, parseISO } from 'date-fns'
 
-function StatCard({ icon: Icon, label, value, unit, goal, color, trend }) {
+// Days elapsed in current month (1-based)
+function daysElapsedInMonth() {
+  const now = new Date()
+  return now.getDate()
+}
+
+function daysInCurrentMonth() {
+  const now = new Date()
+  return new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+}
+
+function GoalAlert({ label, current, goal, unit, daysElapsed, daysTotal }) {
+  const projected = daysElapsed > 0 ? (current / daysElapsed) * daysTotal : 0
+  const pct = goal > 0 ? (current / goal) * 100 : 0
+  const projectedPct = goal > 0 ? (projected / goal) * 100 : 0
+  const overNow = current > goal
+  const projectedOver = projected > goal && !overNow
+
+  if (!overNow && !projectedOver) return null
+
+  return (
+    <div className={`flex items-start gap-3 p-3 rounded-lg border ${
+      overNow
+        ? 'bg-red-900/20 border-red-800/40'
+        : 'bg-orange-900/20 border-orange-800/40'
+    }`}>
+      <AlertTriangle className={`w-4 h-4 shrink-0 mt-0.5 ${overNow ? 'text-red-400' : 'text-orange-400'}`} />
+      <p className={`text-sm ${overNow ? 'text-red-300' : 'text-orange-300'}`}>
+        {overNow
+          ? <>You've used <strong>{current.toFixed(0)} {unit}</strong> — exceeded your monthly {label} goal of <strong>{goal} {unit}</strong> ({pct.toFixed(0)}% of goal).</>
+          : <>At your current pace, you're projected to use <strong>{projected.toFixed(0)} {unit}</strong> this month, which would exceed your {label} goal of <strong>{goal} {unit}</strong>.</>
+        }
+      </p>
+    </div>
+  )
+}
+
+function StatCard({ icon: Icon, label, value, unit, goal, iconBg, iconColor, barColor, overColor }) {
   const pct = goal ? Math.min((value / goal) * 100, 100) : 0
   const overGoal = goal && value > goal
   return (
     <div className="card flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className={`p-2 rounded-lg bg-${color}-900/40`}>
-            <Icon className={`w-4 h-4 text-${color}-400`} />
-          </div>
-          <span className="text-sm text-gray-400">{label}</span>
+      <div className="flex items-center gap-2">
+        <div className={`p-2 rounded-lg ${iconBg}`}>
+          <Icon className={`w-4 h-4 ${iconColor}`} />
         </div>
-        {trend !== undefined && (
-          trend <= 0
-            ? <TrendingDown className="w-4 h-4 text-energy-400" />
-            : <TrendingUp className="w-4 h-4 text-red-400" />
-        )}
+        <span className="text-sm text-gray-400">{label}</span>
       </div>
       <div>
         <span className="text-3xl font-bold text-gray-100">{value.toFixed(1)}</span>
@@ -35,13 +69,13 @@ function StatCard({ icon: Icon, label, value, unit, goal, color, trend }) {
         <div>
           <div className="flex justify-between text-xs text-gray-500 mb-1">
             <span>Monthly goal: {goal} {unit}</span>
-            <span className={overGoal ? 'text-red-400' : 'text-energy-400'}>
+            <span className={overGoal ? 'text-red-400' : iconColor}>
               {pct.toFixed(0)}%
             </span>
           </div>
           <div className="h-1.5 bg-gray-800 rounded-full overflow-hidden">
             <div
-              className={`h-full rounded-full transition-all ${overGoal ? 'bg-red-500' : `bg-${color}-500`}`}
+              className={`h-full rounded-full transition-all ${overGoal ? overColor : barColor}`}
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -52,15 +86,11 @@ function StatCard({ icon: Icon, label, value, unit, goal, color, trend }) {
 }
 
 function StatusBadge({ status }) {
-  const styles = {
-    Fair: 'badge-fair',
-    Good: 'badge-good',
-    Great: 'badge-great',
-  }
+  const styles = { Fair: 'badge-fair', Good: 'badge-good', Great: 'badge-great' }
   return <span className={styles[status] || 'badge-fair'}>{status}</span>
 }
 
-function ComparisonBar({ label, value, max, color }) {
+function ComparisonBar({ label, value, max, barClass }) {
   const pct = max ? (value / max) * 100 : 0
   return (
     <div className="space-y-1">
@@ -69,7 +99,7 @@ function ComparisonBar({ label, value, max, color }) {
         <span className="font-medium text-gray-200">{value.toLocaleString()} kWh</span>
       </div>
       <div className="h-2 bg-gray-800 rounded-full overflow-hidden">
-        <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
+        <div className={`h-full rounded-full ${barClass}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
   )
@@ -82,9 +112,10 @@ export default function Dashboard({ onNavigate }) {
   const goals = getGoals()
 
   const latestReport = reports[0] || null
-
   const monthlyEnergy = getTotalForMonth(energyLogs)
   const monthlyWater = getTotalForMonth(waterLogs)
+  const daysElapsed = daysElapsedInMonth()
+  const daysTotal = daysInCurrentMonth()
 
   // Build chart data: merge energy + water by date
   const chartData = useMemo(() => {
@@ -101,20 +132,21 @@ export default function Dashboard({ onNavigate }) {
     })
     return Object.values(map)
       .sort((a, b) => new Date(a.date) - new Date(b.date))
-      .map(d => ({
-        ...d,
-        label: format(parseISO(d.date), 'MMM d'),
-      }))
+      .map(d => ({ ...d, label: format(parseISO(d.date), 'MMM d') }))
   }, [energyLogs, waterLogs])
 
   const maxComparison = latestReport?.usage?.you
-    ? Math.max(latestReport.usage.you, latestReport.usage.similarHomes || 0, latestReport.usage.efficientHomes || 0)
+    ? Math.max(
+        latestReport.usage.you,
+        latestReport.usage.similarHomes || 0,
+        latestReport.usage.efficientHomes || 0
+      )
     : 1200
 
   return (
     <div className="space-y-6">
       {/* Hero */}
-      <div className="card bg-gradient-to-br from-gray-900 to-gray-900/80 border-gray-700">
+      <div className="card border-gray-700">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
             <h1 className="text-2xl font-bold gradient-text mb-1">Your Energy & Water Dashboard</h1>
@@ -132,6 +164,28 @@ export default function Dashboard({ onNavigate }) {
         </div>
       </div>
 
+      {/* Goal alerts */}
+      {(monthlyEnergy > 0 || monthlyWater > 0) && (
+        <div className="space-y-2">
+          <GoalAlert
+            label="energy"
+            current={monthlyEnergy}
+            goal={goals.monthlyEnergy}
+            unit="kWh"
+            daysElapsed={daysElapsed}
+            daysTotal={daysTotal}
+          />
+          <GoalAlert
+            label="water"
+            current={monthlyWater}
+            goal={goals.monthlyWater}
+            unit="gal"
+            daysElapsed={daysElapsed}
+            daysTotal={daysTotal}
+          />
+        </div>
+      )}
+
       {/* Stat cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <StatCard
@@ -140,7 +194,10 @@ export default function Dashboard({ onNavigate }) {
           value={monthlyEnergy}
           unit="kWh"
           goal={goals.monthlyEnergy}
-          color="energy"
+          iconBg="bg-green-900/40"
+          iconColor="text-green-400"
+          barColor="bg-green-500"
+          overColor="bg-red-500"
         />
         <StatCard
           icon={Droplets}
@@ -148,7 +205,10 @@ export default function Dashboard({ onNavigate }) {
           value={monthlyWater}
           unit="gal"
           goal={goals.monthlyWater}
-          color="water"
+          iconBg="bg-blue-900/40"
+          iconColor="text-blue-400"
+          barColor="bg-blue-500"
+          overColor="bg-red-500"
         />
       </div>
 
@@ -200,13 +260,13 @@ export default function Dashboard({ onNavigate }) {
           </div>
           <div className="space-y-3">
             {latestReport.usage.efficientHomes && (
-              <ComparisonBar label="Efficient Homes (top 20%)" value={latestReport.usage.efficientHomes} max={maxComparison} color="bg-energy-500" />
+              <ComparisonBar label="Efficient Homes (top 20%)" value={latestReport.usage.efficientHomes} max={maxComparison} barClass="bg-green-500" />
             )}
             {latestReport.usage.similarHomes && (
-              <ComparisonBar label="Similar Homes" value={latestReport.usage.similarHomes} max={maxComparison} color="bg-yellow-500" />
+              <ComparisonBar label="Similar Homes" value={latestReport.usage.similarHomes} max={maxComparison} barClass="bg-yellow-500" />
             )}
             {latestReport.usage.you && (
-              <ComparisonBar label="You" value={latestReport.usage.you} max={maxComparison} color="bg-red-500" />
+              <ComparisonBar label="You" value={latestReport.usage.you} max={maxComparison} barClass="bg-red-500" />
             )}
           </div>
           {latestReport.percentageHigher !== null && (
@@ -219,7 +279,7 @@ export default function Dashboard({ onNavigate }) {
           )}
           <button
             onClick={() => onNavigate('insights')}
-            className="mt-4 text-sm text-energy-400 hover:text-energy-300 flex items-center gap-1"
+            className="mt-4 text-sm text-green-400 hover:text-green-300 flex items-center gap-1"
           >
             View full insights <ArrowRight className="w-3.5 h-3.5" />
           </button>
@@ -241,11 +301,11 @@ export default function Dashboard({ onNavigate }) {
           <div className="space-y-2">
             {latestReport.tips.slice(0, 3).map((tip, i) => (
               <div key={i} className="flex items-start gap-3 p-3 bg-gray-800/50 rounded-lg">
-                <CheckCircle className="w-4 h-4 text-energy-400 shrink-0 mt-0.5" />
+                <CheckCircle className="w-4 h-4 text-green-400 shrink-0 mt-0.5" />
                 <div>
                   <p className="text-sm font-medium text-gray-200">{tip.title}</p>
                   {tip.savingsPerYear && (
-                    <p className="text-xs text-energy-400 mt-0.5">Save up to ${tip.savingsPerYear}/year</p>
+                    <p className="text-xs text-green-400 mt-0.5">Save up to ${tip.savingsPerYear}/year</p>
                   )}
                 </div>
               </div>

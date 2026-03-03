@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
-import { FileText, TrendingDown, DollarSign, Zap, Droplets, Info } from 'lucide-react'
+import { FileText, TrendingDown, DollarSign, Zap, Droplets, Info, Calendar } from 'lucide-react'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  RadarChart, PolarGrid, PolarAngleAxis, Radar, Cell
+  LineChart, Line, Legend,
 } from 'recharts'
-import { getReports, getRecentEnergyLogs, getRecentWaterLogs } from '../utils/storage'
-import { getCategoryLabel, getCategoryColor, getStatusLevel } from '../utils/reportParser'
-import { format, parseISO, startOfMonth, endOfMonth, eachDayOfInterval } from 'date-fns'
+import { getReports, getRecentEnergyLogs, getRecentWaterLogs, getGoals } from '../utils/storage'
+import { getCategoryLabel, getStatusLevel } from '../utils/reportParser'
+import { format, parseISO, startOfWeek, addDays, differenceInCalendarWeeks } from 'date-fns'
 
 const STATUS_COLORS = { Fair: '#f97316', Good: '#eab308', Great: '#22c55e' }
 const STATUS_DESCRIPTIONS = {
@@ -15,21 +15,22 @@ const STATUS_DESCRIPTIONS = {
   Great: 'Excellent! Your usage is among the most efficient in your area. Keep it up!',
 }
 
-const TIP_CATEGORY_COLORS = {
-  heating: 'bg-orange-900/30 border-orange-700/30 text-orange-300',
-  water_heating: 'bg-blue-900/30 border-blue-700/30 text-blue-300',
-  appliances: 'bg-purple-900/30 border-purple-700/30 text-purple-300',
-  general: 'bg-gray-800/60 border-gray-700/30 text-gray-300',
+const TIP_CATEGORY_STYLES = {
+  heating:      'bg-orange-900/30 border-orange-700/30 text-orange-300',
+  water_heating:'bg-blue-900/30  border-blue-700/30  text-blue-300',
+  appliances:   'bg-purple-900/30 border-purple-700/30 text-purple-300',
+  lighting:     'bg-yellow-900/30 border-yellow-700/30 text-yellow-300',
+  general:      'bg-gray-800/60  border-gray-700/30  text-gray-300',
 }
 
 function TipCard({ tip }) {
-  const colorClass = TIP_CATEGORY_COLORS[tip.category] || TIP_CATEGORY_COLORS.general
+  const style = TIP_CATEGORY_STYLES[tip.category] || TIP_CATEGORY_STYLES.general
   return (
-    <div className={`rounded-xl border p-4 ${colorClass}`}>
+    <div className={`rounded-xl border p-4 ${style}`}>
       <div className="flex items-start justify-between gap-3 mb-2">
         <h3 className="font-semibold text-sm leading-snug">{tip.title}</h3>
         {tip.savingsPerYear && (
-          <div className="flex items-center gap-1 shrink-0 bg-energy-900/40 text-energy-300 rounded-full px-2 py-0.5 text-xs font-medium border border-energy-700/30">
+          <div className="flex items-center gap-1 shrink-0 bg-green-900/40 text-green-300 rounded-full px-2 py-0.5 text-xs font-medium border border-green-700/30">
             <DollarSign className="w-3 h-3" />
             ${tip.savingsPerYear}/yr
           </div>
@@ -51,36 +52,56 @@ function StatusGauge({ status }) {
       {segments.map((s, i) => (
         <div
           key={s}
-          className={`h-2 flex-1 rounded-full transition-all ${
-            i <= level
-              ? `bg-[${STATUS_COLORS[s]}]`
-              : 'bg-gray-700'
-          }`}
-          style={{ backgroundColor: i <= level ? STATUS_COLORS[s] : undefined }}
+          className="h-2 flex-1 rounded-full transition-all"
+          style={{ backgroundColor: i <= level ? STATUS_COLORS[s] : '#1f2937' }}
         />
       ))}
     </div>
   )
 }
 
+// Group logs by ISO week label "MMM d" of the week's Monday
+function groupByWeek(logs, field = 'amount', weeksBack = 8) {
+  const now = new Date()
+  const weekMap = {}
+  for (let w = weeksBack - 1; w >= 0; w--) {
+    const weekStart = startOfWeek(addDays(now, -w * 7), { weekStartsOn: 1 })
+    const label = format(weekStart, 'MMM d')
+    weekMap[label] = { week: label, total: 0 }
+  }
+  logs.forEach(l => {
+    const d = parseISO(l.date)
+    const weekStart = startOfWeek(d, { weekStartsOn: 1 })
+    const weeksAgo = differenceInCalendarWeeks(now, weekStart, { weekStartsOn: 1 })
+    if (weeksAgo < weeksBack) {
+      const label = format(weekStart, 'MMM d')
+      if (weekMap[label]) {
+        weekMap[label].total += parseFloat(l[field]) || 0
+      }
+    }
+  })
+  return Object.values(weekMap).map(w => ({ ...w, total: parseFloat(w.total.toFixed(1)) }))
+}
+
 export default function InsightsPanel() {
   const reports = getReports()
   const energyLogs = getRecentEnergyLogs(60)
   const waterLogs = getRecentWaterLogs(60)
+  const goals = getGoals()
 
   const latestReport = reports[0] || null
 
-  // Per-report comparison chart data
-  const comparisonData = useMemo(() => {
-    return reports.slice(0, 6).reverse().map(r => ({
+  // Per-report comparison chart
+  const comparisonData = useMemo(() => (
+    reports.slice(0, 6).reverse().map(r => ({
       period: r.dateRange?.split(' - ')[0] || 'N/A',
       you: r.usage?.you || 0,
       similar: r.usage?.similarHomes || 0,
       efficient: r.usage?.efficientHomes || 0,
     }))
-  }, [reports])
+  ), [reports])
 
-  // Monthly energy totals
+  // Monthly energy totals for logged data
   const monthlyEnergy = useMemo(() => {
     const map = {}
     energyLogs.forEach(l => {
@@ -90,7 +111,24 @@ export default function InsightsPanel() {
     return Object.entries(map).map(([month, total]) => ({ month, total: parseFloat(total.toFixed(1)) }))
   }, [energyLogs])
 
-  // All tips from all reports (deduplicated)
+  // Weekly energy + water breakdown
+  const weeklyEnergy = useMemo(() => groupByWeek(energyLogs), [energyLogs])
+  const weeklyWater = useMemo(() => groupByWeek(waterLogs), [waterLogs])
+
+  // Merge weekly data by label
+  const weeklyData = useMemo(() => {
+    const map = {}
+    weeklyEnergy.forEach(w => { map[w.week] = { week: w.week, energy: w.total, water: 0 } })
+    weeklyWater.forEach(w => {
+      if (map[w.week]) map[w.week].water = w.total
+      else map[w.week] = { week: w.week, energy: 0, water: w.total }
+    })
+    return Object.values(map)
+  }, [weeklyEnergy, weeklyWater])
+
+  const hasWeeklyData = weeklyData.some(w => w.energy > 0 || w.water > 0)
+
+  // All tips deduplicated + ranked by savings
   const allTips = useMemo(() => {
     const seen = new Set()
     const tips = []
@@ -107,13 +145,13 @@ export default function InsightsPanel() {
 
   const totalPotentialSavings = allTips.reduce((sum, t) => sum + (t.savingsPerYear || 0), 0)
 
-  if (reports.length === 0) {
+  if (reports.length === 0 && energyLogs.length === 0 && waterLogs.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-20 gap-4 text-center">
         <FileText className="w-14 h-14 text-gray-700" />
-        <h2 className="text-xl font-bold text-gray-300">No Reports Yet</h2>
+        <h2 className="text-xl font-bold text-gray-300">No Data Yet</h2>
         <p className="text-gray-500 max-w-sm">
-          Upload a Pepco energy report to see personalized insights, comparisons, and savings tips.
+          Upload a Pepco report or log daily usage to see insights and comparisons here.
         </p>
       </div>
     )
@@ -124,11 +162,12 @@ export default function InsightsPanel() {
       <div>
         <h1 className="text-xl font-bold text-gray-100">Insights</h1>
         <p className="text-gray-400 text-sm mt-1">
-          Analysis from {reports.length} saved report{reports.length !== 1 ? 's' : ''}.
+          Analysis from {reports.length} report{reports.length !== 1 ? 's' : ''}
+          {energyLogs.length > 0 ? ` and ${energyLogs.length} energy log entries` : ''}.
         </p>
       </div>
 
-      {/* Latest status */}
+      {/* Status */}
       {latestReport && (
         <div className="card">
           <div className="flex flex-wrap items-start gap-4 justify-between">
@@ -150,9 +189,9 @@ export default function InsightsPanel() {
               </div>
             </div>
             {totalPotentialSavings > 0 && (
-              <div className="bg-energy-900/20 border border-energy-700/30 rounded-xl p-4 text-center shrink-0">
-                <TrendingDown className="w-6 h-6 text-energy-400 mx-auto mb-1" />
-                <p className="text-2xl font-bold text-energy-300">${totalPotentialSavings}</p>
+              <div className="bg-green-900/20 border border-green-700/30 rounded-xl p-4 text-center shrink-0">
+                <TrendingDown className="w-6 h-6 text-green-400 mx-auto mb-1" />
+                <p className="text-2xl font-bold text-green-300">${totalPotentialSavings}</p>
                 <p className="text-xs text-gray-500">potential annual savings</p>
               </div>
             )}
@@ -160,10 +199,49 @@ export default function InsightsPanel() {
         </div>
       )}
 
-      {/* Comparison chart (multi-period) */}
+      {/* Weekly breakdown */}
+      {hasWeeklyData && (
+        <div className="card">
+          <div className="flex items-center gap-2 mb-4">
+            <Calendar className="w-4 h-4 text-gray-400" />
+            <h2 className="text-base font-semibold text-gray-200">Weekly Breakdown (last 8 weeks)</h2>
+          </div>
+          <ResponsiveContainer width="100%" height={220}>
+            <BarChart data={weeklyData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#1f2937" />
+              <XAxis dataKey="week" tick={{ fill: '#6b7280', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fill: '#6b7280', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <Tooltip
+                contentStyle={{ backgroundColor: '#111827', border: '1px solid #374151', borderRadius: '8px', color: '#e5e7eb' }}
+                formatter={(v, name) => [`${v}`, name]}
+              />
+              <Legend wrapperStyle={{ fontSize: '12px', color: '#9ca3af' }} />
+              <Bar dataKey="energy" name="Energy (kWh)" fill="#22c55e" radius={[3, 3, 0, 0]} />
+              <Bar dataKey="water"  name="Water (gal)"  fill="#3b82f6" radius={[3, 3, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+          {/* Weekly goal reference lines */}
+          <div className="mt-3 flex gap-4 text-xs text-gray-500">
+            <span>
+              Weekly energy goal:{' '}
+              <span className="text-green-400 font-medium">
+                {(goals.monthlyEnergy / 4).toFixed(0)} kWh
+              </span>
+            </span>
+            <span>
+              Weekly water goal:{' '}
+              <span className="text-blue-400 font-medium">
+                {(goals.monthlyWater / 4).toFixed(0)} gal
+              </span>
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Pepco comparison chart */}
       {comparisonData.length > 0 && (
         <div className="card">
-          <h2 className="text-base font-semibold text-gray-200 mb-4">Usage Comparison by Period</h2>
+          <h2 className="text-base font-semibold text-gray-200 mb-4">Usage Comparison by Report Period</h2>
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={comparisonData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#1f2937" />
@@ -174,8 +252,8 @@ export default function InsightsPanel() {
                 formatter={(v, name) => [`${v.toLocaleString()} kWh`, name]}
               />
               <Bar dataKey="efficient" name="Efficient Homes" fill="#22c55e" radius={[3, 3, 0, 0]} />
-              <Bar dataKey="similar" name="Similar Homes" fill="#eab308" radius={[3, 3, 0, 0]} />
-              <Bar dataKey="you" name="You" fill="#ef4444" radius={[3, 3, 0, 0]} />
+              <Bar dataKey="similar"   name="Similar Homes"   fill="#eab308" radius={[3, 3, 0, 0]} />
+              <Bar dataKey="you"       name="You"             fill="#ef4444" radius={[3, 3, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
           <div className="flex gap-4 mt-2 justify-center">
@@ -188,11 +266,11 @@ export default function InsightsPanel() {
         </div>
       )}
 
-      {/* Monthly logged energy trend */}
+      {/* Monthly logged energy */}
       {monthlyEnergy.length > 0 && (
         <div className="card">
           <div className="flex items-center gap-2 mb-4">
-            <Zap className="w-4 h-4 text-energy-400" />
+            <Zap className="w-4 h-4 text-green-400" />
             <h2 className="text-base font-semibold text-gray-200">Monthly Logged Energy</h2>
           </div>
           <ResponsiveContainer width="100%" height={180}>
@@ -218,7 +296,7 @@ export default function InsightsPanel() {
               All Savings Tips ({allTips.length})
             </h2>
             {totalPotentialSavings > 0 && (
-              <span className="text-xs text-energy-400">
+              <span className="text-xs text-green-400">
                 Up to ${totalPotentialSavings}/yr total savings
               </span>
             )}
@@ -231,7 +309,7 @@ export default function InsightsPanel() {
         </div>
       )}
 
-      {/* Usage breakdown from reports */}
+      {/* Comparison explanation */}
       {latestReport?.usage && (
         <div className="card">
           <div className="flex items-center gap-2 mb-4">
@@ -239,13 +317,13 @@ export default function InsightsPanel() {
             <h2 className="text-base font-semibold text-gray-200">About Your Comparison Group</h2>
           </div>
           <p className="text-sm text-gray-400 leading-relaxed">
-            Efficient homes represent the top 20% of similar homes in your area that used the least energy.
-            To create this group, Pepco uses your home profile to find ~100 single-family homes nearby
-            with similar heating sources and square footage.
+            Efficient homes represent the top 20% of similar homes in your area that used the least
+            energy. Pepco uses your home profile to find ~100 single-family homes nearby with similar
+            heating sources and square footage.
           </p>
           <div className="mt-4 p-3 bg-gray-800/40 rounded-lg text-sm text-gray-400">
             <strong className="text-gray-300">Goal:</strong> Aim to reduce your usage toward the{' '}
-            <span className="text-energy-400 font-medium">
+            <span className="text-green-400 font-medium">
               {latestReport.usage.efficientHomes?.toLocaleString() || '—'} kWh
             </span>{' '}
             efficient homes benchmark.

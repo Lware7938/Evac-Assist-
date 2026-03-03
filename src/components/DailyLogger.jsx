@@ -1,19 +1,36 @@
-import { useState } from 'react'
-import { Zap, Droplets, Plus, Trash2, Calendar } from 'lucide-react'
+import { useState, useCallback } from 'react'
+import { Zap, Droplets, Plus, Trash2, Calendar, Download } from 'lucide-react'
 import {
   addEnergyLog, addWaterLog,
   getEnergyLogs, getWaterLogs,
-  deleteEnergyLog, deleteWaterLog
+  deleteEnergyLog, deleteWaterLog,
+  getGoals,
 } from '../utils/storage'
 import { format, parseISO } from 'date-fns'
 
 const today = () => new Date().toISOString().split('T')[0]
+
+function exportCSV(logs, filename, unit) {
+  const header = 'Date,Amount (' + unit + '),Notes\n'
+  const rows = [...logs]
+    .sort((a, b) => new Date(a.date) - new Date(b.date))
+    .map(l => `${l.date},${parseFloat(l.amount).toFixed(2)},"${(l.notes || '').replace(/"/g, '""')}"`)
+    .join('\n')
+  const blob = new Blob([header + rows], { type: 'text/csv' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
 
 function LogTable({ logs, unit, onDelete, color }) {
   if (logs.length === 0) {
     return <p className="text-sm text-gray-500 italic py-2">No entries yet.</p>
   }
   const sorted = [...logs].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 14)
+  const colorMap = { energy: 'text-green-400', water: 'text-blue-400' }
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -29,7 +46,7 @@ function LogTable({ logs, unit, onDelete, color }) {
           {sorted.map(log => (
             <tr key={log.id} className="group">
               <td className="py-2 pr-4 text-gray-400">{format(parseISO(log.date), 'MMM d, yyyy')}</td>
-              <td className={`py-2 pr-4 text-right font-medium text-${color}-400`}>
+              <td className={`py-2 pr-4 text-right font-medium ${colorMap[color] || 'text-gray-300'}`}>
                 {parseFloat(log.amount).toFixed(1)}
               </td>
               <td className="py-2 text-gray-500 text-xs truncate max-w-[160px]">{log.notes || '—'}</td>
@@ -63,6 +80,8 @@ export default function DailyLogger({ onSave }) {
 
   const [energyFeedback, setEnergyFeedback] = useState('')
   const [waterFeedback, setWaterFeedback] = useState('')
+
+  const goals = getGoals()
 
   function submitEnergy(e) {
     e.preventDefault()
@@ -112,11 +131,22 @@ export default function DailyLogger({ onSave }) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Energy logger */}
         <div className="card space-y-4">
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-lg bg-energy-900/40">
-              <Zap className="w-4 h-4 text-energy-400" />
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-lg bg-green-900/40">
+                <Zap className="w-4 h-4 text-green-400" />
+              </div>
+              <h2 className="text-base font-semibold text-gray-200">Energy Usage</h2>
             </div>
-            <h2 className="text-base font-semibold text-gray-200">Energy Usage</h2>
+            {energyLogs.length > 0 && (
+              <button
+                onClick={() => exportCSV(energyLogs, 'energy-log.csv', 'kWh')}
+                className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-300 transition-colors"
+                title="Export as CSV"
+              >
+                <Download className="w-3.5 h-3.5" /> Export
+              </button>
+            )}
           </div>
           <form onSubmit={submitEnergy} className="space-y-3">
             <div>
@@ -158,7 +188,7 @@ export default function DailyLogger({ onSave }) {
                 <Plus className="w-4 h-4" /> Add Entry
               </button>
               {energyFeedback && (
-                <span className="text-energy-400 text-sm">{energyFeedback}</span>
+                <span className="text-green-400 text-sm">{energyFeedback}</span>
               )}
             </div>
           </form>
@@ -176,11 +206,22 @@ export default function DailyLogger({ onSave }) {
 
         {/* Water logger */}
         <div className="card space-y-4">
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-lg bg-water-900/40">
-              <Droplets className="w-4 h-4 text-water-400" />
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-lg bg-blue-900/40">
+                <Droplets className="w-4 h-4 text-blue-400" />
+              </div>
+              <h2 className="text-base font-semibold text-gray-200">Water Usage</h2>
             </div>
-            <h2 className="text-base font-semibold text-gray-200">Water Usage</h2>
+            {waterLogs.length > 0 && (
+              <button
+                onClick={() => exportCSV(waterLogs, 'water-log.csv', 'gal')}
+                className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-300 transition-colors"
+                title="Export as CSV"
+              >
+                <Download className="w-3.5 h-3.5" /> Export
+              </button>
+            )}
           </div>
           <form onSubmit={submitWater} className="space-y-3">
             <div>
@@ -218,11 +259,14 @@ export default function DailyLogger({ onSave }) {
               />
             </div>
             <div className="flex items-center gap-3">
-              <button type="submit" className="btn-secondary flex items-center gap-1.5 !bg-water-700 hover:!bg-water-800 !text-white">
+              <button
+                type="submit"
+                className="flex items-center gap-1.5 bg-blue-700 hover:bg-blue-800 text-white font-medium px-4 py-2 rounded-lg transition-colors duration-150"
+              >
                 <Plus className="w-4 h-4" /> Add Entry
               </button>
               {waterFeedback && (
-                <span className="text-water-400 text-sm">{waterFeedback}</span>
+                <span className="text-blue-400 text-sm">{waterFeedback}</span>
               )}
             </div>
           </form>
@@ -239,19 +283,19 @@ export default function DailyLogger({ onSave }) {
         </div>
       </div>
 
-      {/* Quick reference */}
+      {/* Quick reference — uses real goals from storage */}
       <div className="card bg-gray-900/50">
-        <h3 className="text-sm font-semibold text-gray-300 mb-3">Average Daily Usage Reference</h3>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <h3 className="text-sm font-semibold text-gray-300 mb-3">Daily Usage Reference</h3>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
           {[
-            { label: 'US Home Average', energy: '28', water: '82' },
-            { label: 'Energy Star Home', energy: '17', water: '55' },
-            { label: 'Your daily goal (set in Goals)', energy: '—', water: '—' },
+            { label: 'US Home Average', energy: 28, water: 82 },
+            { label: 'Energy Star Home', energy: 17, water: 55 },
+            { label: 'Your Daily Goal', energy: goals.dailyEnergy, water: goals.dailyWater },
           ].map(ref => (
-            <div key={ref.label} className="text-center">
-              <p className="text-xs text-gray-500 mb-1">{ref.label}</p>
-              <p className="text-sm text-energy-400 font-medium">{ref.energy} kWh</p>
-              <p className="text-sm text-water-400 font-medium">{ref.water} gal</p>
+            <div key={ref.label} className="text-center bg-gray-800/50 rounded-lg p-3">
+              <p className="text-xs text-gray-500 mb-2">{ref.label}</p>
+              <p className="text-sm text-green-400 font-semibold">{ref.energy} kWh</p>
+              <p className="text-sm text-blue-400 font-semibold">{ref.water} gal</p>
             </div>
           ))}
         </div>
