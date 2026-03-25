@@ -66,6 +66,46 @@ class Settings(BaseSettings):
     # CORS
     CORS_ORIGINS: list[str] = ["http://localhost:3000", "https://ecoguard.app"]
 
+    # ── SECURITY & SOC 2 ─────────────────────────────────────────────────
+    # Rate limiting
+    RATE_LIMIT_DEFAULT_RPM: int = 200       # requests per minute (general)
+    RATE_LIMIT_AUTH_RPM: int = 10           # login attempts per minute
+    RATE_LIMIT_UPLOAD_RPM: int = 20         # uploads per minute
+
+    # Account lockout
+    MAX_FAILED_LOGIN_ATTEMPTS: int = 5
+    LOCKOUT_DURATION_MINUTES: int = 15
+
+    # Session
+    SESSION_MAX_AGE_HOURS: int = 24
+    MAX_CONCURRENT_SESSIONS: int = 5
+
+    # Encryption at rest
+    ENCRYPTION_KEY: Optional[str] = None     # AES key for field-level encryption
+    KMS_KEY_ID: Optional[str] = None         # AWS/GCP KMS key ARN for production
+
+    # Backup & disaster recovery
+    BACKUP_ENABLED: bool = True
+    BACKUP_SCHEDULE_CRON: str = "0 2 * * *"  # Daily at 2 AM
+    BACKUP_RETENTION_DAYS: int = 90
+    BACKUP_S3_BUCKET: Optional[str] = None
+    BACKUP_ENCRYPTION_KEY: Optional[str] = None
+
+    # Monitoring & alerting
+    SENTRY_DSN: Optional[str] = None
+    PROMETHEUS_ENABLED: bool = True
+    HEALTH_CHECK_INTERVAL_SECONDS: int = 30
+
+    # Performance (concurrent users: 6+ GridHack teams, 30+ fellows)
+    WORKER_CONCURRENCY: int = 8
+    DB_STATEMENT_TIMEOUT_MS: int = 30000     # 30s max query time
+    MAX_CONCURRENT_UPLOADS: int = 50
+
+    # Google Cloud (optional)
+    GCP_PROJECT_ID: Optional[str] = None
+    GCP_STORAGE_BUCKET: Optional[str] = None
+    GCP_KMS_KEYRING: Optional[str] = None
+
     class Config:
         env_file = ".env"
         case_sensitive = True

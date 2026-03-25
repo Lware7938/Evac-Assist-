@@ -12,6 +12,7 @@ import BMSIntegration from "./pages/BMSIntegration";
 import MVVerification from "./pages/MVVerification";
 import EnergyStarSync from "./pages/EnergyStarSync";
 import GrantTracker from "./pages/GrantTracker";
+import AdminPanel from "./pages/AdminPanel";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30000 } },
@@ -29,6 +30,7 @@ const NAV_ITEMS = [
   { path: "/bms", label: "BMS Integration", icon: "🔌" },
   { path: "/mv", label: "M&V", icon: "✅" },
   { path: "/grants", label: "Grant Tracker", icon: "💰" },
+  { path: "/admin", label: "Admin", icon: "🔐" },
 ];
 
 function Sidebar() {
@@ -89,6 +91,7 @@ function App() {
               <Route path="/bms" element={<BMSIntegration />} />
               <Route path="/mv" element={<MVVerification />} />
               <Route path="/grants" element={<GrantTracker />} />
+              <Route path="/admin" element={<AdminPanel />} />
             </Routes>
           </main>
         </div>
