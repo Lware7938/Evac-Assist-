@@ -1,0 +1,22 @@
+{
+  "name": "demo-video-generator",
+  "version": "1.0.0",
+  "description": "Generic automated demo video framework — record scripted walkthroughs of any web app",
+  "main": "src/cli.js",
+  "bin": {
+    "demo-video": "./src/cli.js"
+  },
+  "scripts": {
+    "record": "node src/cli.js record",
+    "list": "node src/cli.js list",
+    "install-browsers": "npx playwright install chromium"
+  },
+  "dependencies": {
+    "playwright": "^1.42.0",
+    "yaml": "^2.3.4",
+    "yargs": "^17.7.2",
+    "chalk": "^4.1.2"
+  },
+  "devDependencies": {},
+  "license": "MIT"
+}

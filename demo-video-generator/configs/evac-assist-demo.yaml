@@ -1,0 +1,62 @@
+# Evac-Assist - Demo Video Config
+# Records an automated walkthrough of the Evac-Assist evacuation software
+
+app:
+  name: "Evac-Assist"
+  url: "https://your-evac-assist-url.com"
+
+settings:
+  viewport:
+    width: 1280
+    height: 720
+  headless: true
+  slowMo: 60
+  stepDelay: 2000
+  initialWait: 3000
+  outputDir: "./output"
+
+flows:
+  - name: "Homepage Overview"
+    description: "Showcase the Evac-Assist landing page"
+    steps:
+      - action: navigate
+        url: "https://your-evac-assist-url.com"
+        description: "Open the Evac-Assist homepage"
+        overlay: "Welcome to Evac-Assist"
+        wait: 3000
+
+      - action: scroll
+        pixels: 400
+        description: "Scroll to see features"
+        overlay: "Evacuation planning made simple"
+        wait: 2500
+
+      - action: scroll
+        pixels: 400
+        description: "View more content"
+        wait: 2000
+
+      - action: scroll
+        pixels: -800
+        description: "Scroll back to top"
+        wait: 2000
+
+  - name: "Evacuation Plan Creation"
+    description: "Walk through creating a new evacuation plan"
+    steps:
+      - action: navigate
+        url: "https://your-evac-assist-url.com"
+        description: "Start from homepage"
+        wait: 2000
+
+      - action: click
+        selector: "a:has-text('Create Plan'), button:has-text('Create'), a:has-text('Get Started')"
+        description: "Click Create Plan"
+        overlay: "Creating a new evacuation plan"
+        wait: 2500
+
+      # Add your specific selectors and steps here
+      - action: wait
+        duration: 3000
+        description: "View the plan creation interface"
+        overlay: "Customize your evacuation routes"

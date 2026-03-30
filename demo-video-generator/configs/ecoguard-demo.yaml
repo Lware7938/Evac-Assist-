@@ -1,0 +1,109 @@
+# EcoGuard Platform - Demo Video Config
+# Records an automated walkthrough of the EcoGuard platform
+
+app:
+  name: "EcoGuard"
+  url: "https://ecoguardplatform.com"
+
+settings:
+  viewport:
+    width: 1280
+    height: 720
+  headless: true
+  slowMo: 60
+  stepDelay: 2000
+  initialWait: 3000
+  outputDir: "./output"
+
+flows:
+  - name: "Homepage Tour"
+    description: "Showcase the EcoGuard landing page and key sections"
+    steps:
+      - action: navigate
+        url: "https://ecoguardplatform.com"
+        description: "Open the EcoGuard homepage"
+        overlay: "Welcome to EcoGuard"
+        wait: 3000
+
+      - action: scroll
+        pixels: 400
+        description: "Scroll to features section"
+        overlay: "Explore our features"
+        wait: 2500
+
+      - action: scroll
+        pixels: 400
+        description: "Continue scrolling"
+        wait: 2000
+
+      - action: scroll
+        pixels: 400
+        description: "View more content"
+        wait: 2000
+
+      - action: scroll
+        pixels: -1200
+        description: "Scroll back to top"
+        wait: 2000
+
+  - name: "Sign Up Flow"
+    description: "Demonstrate the user registration process"
+    steps:
+      - action: navigate
+        url: "https://ecoguardplatform.com"
+        description: "Open homepage"
+        wait: 2000
+
+      - action: click
+        selector: "a[href*='signup'], a[href*='register'], button:has-text('Sign Up'), a:has-text('Sign Up'), a:has-text('Get Started')"
+        description: "Click Sign Up / Get Started"
+        overlay: "Creating a new account"
+        wait: 2500
+
+      - action: type
+        selector: "input[name='name'], input[placeholder*='name' i], input[type='text']:first-of-type"
+        text: "Jane Doe"
+        description: "Enter name"
+        wait: 1000
+
+      - action: type
+        selector: "input[name='email'], input[type='email'], input[placeholder*='email' i]"
+        text: "jane.doe@example.com"
+        description: "Enter email address"
+        wait: 1000
+
+      - action: type
+        selector: "input[name='password'], input[type='password']"
+        text: "SecureDemo123!"
+        description: "Enter password"
+        overlay: "Secure account creation"
+        wait: 1500
+
+      - action: screenshot
+        filename: "ecoguard-signup-filled.png"
+        description: "Capture completed signup form"
+
+  - name: "Dashboard Walkthrough"
+    description: "Navigate through the main dashboard features"
+    steps:
+      - action: navigate
+        url: "https://ecoguardplatform.com/dashboard"
+        description: "Open dashboard"
+        overlay: "EcoGuard Dashboard"
+        wait: 3000
+
+      - action: scroll
+        pixels: 300
+        description: "Scroll through dashboard widgets"
+        overlay: "Real-time environmental data"
+        wait: 2500
+
+      - action: scroll
+        pixels: 300
+        description: "View more dashboard content"
+        wait: 2000
+
+      - action: scroll
+        pixels: -600
+        description: "Return to top"
+        wait: 2000

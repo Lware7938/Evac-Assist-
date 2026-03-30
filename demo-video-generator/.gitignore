@@ -1,0 +1,5 @@
+node_modules/
+output/*.webm
+output/*.mp4
+output/*.png
+!output/.gitkeep
